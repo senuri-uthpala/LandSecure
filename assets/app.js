@@ -18,6 +18,7 @@ if (dlg) {
 
   const open = c => {
     tip.hidden = true;
+    try { localStorage.setItem('ls-last-div', c.dataset.id); } catch (e) {}
     if (dlg.dataset.logged === '1') { location.href = 'division.php?id=' + c.dataset.id; return; }
     $('#dsId').value = c.dataset.id;
     $('#dsName').textContent = c.dataset.name + ' (' + c.dataset.en + ') · ' + c.dataset.district;
@@ -38,9 +39,49 @@ if (dlg) {
     c.onmouseenter = c.onfocus = () => show(c);
     c.onmouseleave = c.onblur = () => tip.hidden = true;
   });
+
+  // keyboard: arrows move between divisions, Enter opens, last visited stays marked
+  const vis = () => $$('.chip').filter(c => !c.hidden && !c.closest('[hidden]'));
+  const goto = c => { c.focus(); c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  document.addEventListener('keydown', e => {
+    if (dlg.open || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key, ae = document.activeElement, list = vis();
+    if (!list.length) return;
+    if (ae === $('#search') && k === 'ArrowDown') { e.preventDefault(); goto($('.chip.last:not([hidden])') || list[0]); return; }
+    if (!ae.classList.contains('chip')) return;
+    const i = list.indexOf(ae); let n = null;
+    if (k === 'ArrowRight') n = list[(i + 1) % list.length];
+    else if (k === 'ArrowLeft') n = list[(i - 1 + list.length) % list.length];
+    else if (k === 'Home') n = list[0];
+    else if (k === 'End') n = list[list.length - 1];
+    else if (k === 'ArrowDown' || k === 'ArrowUp') {
+      const cr = ae.getBoundingClientRect(), cx = cr.left + cr.width / 2, dir = k === 'ArrowDown' ? 1 : -1;
+      let best = 1e12;
+      list.forEach(c => { const r = c.getBoundingClientRect(), dy = (r.top - cr.top) * dir; if (dy < 10) return; const sc = dy * 1000 + Math.abs(r.left + r.width / 2 - cx); if (sc < best) { best = sc; n = c; } });
+      if (!n && k === 'ArrowUp') { $('#search').focus(); e.preventDefault(); return; }
+    } else return;
+    if (n) { e.preventDefault(); goto(n); }
+  });
+  try {
+    const last = localStorage.getItem('ls-last-div'), lc = last && $('.chip[data-id="' + last + '"]');
+    if (lc && !(+dlg.dataset.reopen)) {
+      lc.classList.add('last');
+      lc.append(Object.assign(document.createElement('em'), { className: 'lastpill', textContent: (window.T && T.last_visited) || '' }));
+      lc.focus({ preventScroll: true }); lc.scrollIntoView({ block: 'center' });
+    }
+  } catch (e) {}
   const go = $('#goSearch'); if (go) go.onclick = () => { const f = $('#search'); f.dispatchEvent(new Event('input')); const first = $('.chip:not([hidden])'); if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   const again = $('.chip[data-id="' + dlg.dataset.reopen + '"]');
   if (again) open(again);
+}
+
+try { const m = /division\.php/.test(location.pathname) && location.search.match(/id=(\d+)/); if (m) localStorage.setItem('ls-last-div', m[1]); } catch (e) {}
+const burger = $('.burger');
+if (burger) {
+  const shut = () => { document.body.classList.remove('navopen'); burger.setAttribute('aria-expanded', 'false'); };
+  burger.onclick = e => { e.stopPropagation(); burger.setAttribute('aria-expanded', document.body.classList.toggle('navopen')); };
+  document.addEventListener('click', e => { if (!e.target.closest('header nav')) shut(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
 }
 
 // Division page: tabs
@@ -60,81 +101,38 @@ if (tabs.length) {
   select(location.hash.slice(1));
 }
 
-// The data sheet: rows, paste from Excel, drafts, preview before submit
-const form = $('#sheetForm');
-if (form) {
-  const body = $('#rows'), reason = $('#reason'), key = form.dataset.draft;
-  const inputs = tr => $$('input[data-col]', tr);
-  const values = tr => Object.fromEntries(inputs(tr).map(i => [i.dataset.col, i.value.trim()]));
-  const filled = tr => inputs(tr).some(i => i.value.trim());
-  const rows = () => [...body.children];
-  const save = () => { try { localStorage.setItem(key, JSON.stringify({ rows: rows().filter(filled).map(values), reason: reason.value })); } catch (e) {} };
-  const number = () => {
-    rows().forEach((tr, n) => { $('.num', tr).textContent = n + 1; inputs(tr).forEach(i => i.name = 'r[' + n + '][' + i.dataset.col + ']'); });
-    $('#count').textContent = T.rows_filled + rows().filter(filled).length;
-  };
-  const rs = $('#rowSearch');
-  if (rs) rs.oninput = () => { const q = rs.value.trim().toLowerCase(); rows().forEach(tr => tr.hidden = !!q && !inputs(tr).some(i => i.value.toLowerCase().includes(q))); };
-  const add = (data = {}) => {
-    const tr = $('#rowTpl').content.firstElementChild.cloneNode(true);
-    inputs(tr).forEach(i => i.value = data[i.dataset.col] || '');
-    $('.del', tr).onclick = () => { tr.remove(); if (!rows().length) add(); number(); save(); };
-    body.append(tr);
-    return tr;
-  };
-  let draft = {};
-  try {
-    if (form.dataset.clear === '1') localStorage.removeItem(key);
-    draft = JSON.parse(localStorage.getItem(key)) || {};
-  } catch (e) {}
-  const kept = JSON.parse(body.dataset.keep);
-  (kept.length ? kept : draft.rows || []).forEach(add);
-  if (!reason.value) reason.value = draft.reason || '';
-  while (rows().length < 5) add();
-  number();
-
-  form.addEventListener('input', () => { number(); save(); });
-  $('#addRow').onclick = () => { inputs(add())[0].focus(); number(); };
-  const pick = $('#pick');
-  if (pick) pick.onchange = () => {
-    if (!pick.value) return;
-    const tr = rows().find(r => !filled(r)) || add(), data = JSON.parse(pick.selectedOptions[0].dataset.row);
-    inputs(tr).forEach(i => i.value = data[i.dataset.col] || '');
-    pick.selectedIndex = 0; number(); save();
-  };
-  body.addEventListener('paste', e => {
-    const text = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '');
-    if (!e.target.dataset.col || !/[\t\n]/.test(text)) return;
-    e.preventDefault();
-    let tr = e.target.closest('tr');
-    const start = inputs(tr).indexOf(e.target);
-    text.split('\n').slice(0, 200).forEach((line, n) => {
-      if (n) tr = tr.nextElementSibling || add();
-      let cells = line.split('\t');
-      // A whole Excel row (9 columns, or the older 11): drop district, ds_div and regional_branch.
-      if (start === 0 && cells.length >= 9) cells = cells.slice(2, 8);
-      cells.forEach((v, k) => { const i = inputs(tr)[start + k]; if (i) i.value = v.trim(); });
-    });
-    number(); save();
-  });
-
-  let ok = false;
-  form.onsubmit = e => {
-    if (ok) return;
-    e.preventDefault();
-    const used = rows().filter(filled);
-    const bad = used.find(tr => !values(tr).gs_dv || !values(tr).land_name);
-    if (!used.length) return alert(T.js_need_row);
-    if (bad) return alert(T.js_row_req.replace('%n', $('.num', bad).textContent));
-    $('#confirmList').replaceChildren(...used.map(tr => { const v = values(tr); return Object.assign(document.createElement('li'), { textContent: [v.gs_dv, v.village, v.land_name, v.address].filter(Boolean).join(' · ') }); }));
-    $('#confirm').showModal();
-  };
-  $('#confirmOk').onclick = () => { ok = true; save(); form.requestSubmit(); };
-}
+// Data sheet (read-only): search + objection dialog
+const rs = $('#rowSearch');
+if (rs) rs.oninput = () => { const q = rs.value.trim().toLowerCase(); $$('#rows tr').forEach(tr => tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q)); };
+const od = $('#objDlg');
+if (od) $$('[data-obj]').forEach(b => b.onclick = () => { $('#objLand').value = b.dataset.obj; $('#objName').textContent = b.dataset.name; od.querySelectorAll('select').forEach(s => s.selectedIndex = 0); od.showModal(); });
 
 // live countdown in the division banner
 (() => {
   const b = $('.days b[data-end]'); if (!b) return;
   const tick = () => { let s = Math.max(0, b.dataset.end - Date.now() / 1000), v = [Math.floor(s / 86400), Math.floor(s % 86400 / 3600), Math.floor(s % 3600 / 60)], i = 0; b.textContent = b.dataset.tpl.replace(/%d/g, () => v[i++]); };
   tick(); setInterval(tick, 30000);
+})();
+
+// Help page: filter questions
+const fq = $('#faqSearch');
+if (fq) fq.oninput = () => {
+  const q = fq.value.trim().toLowerCase(); let n = 0;
+  $$('#faq details').forEach(d => { const ok = !q || d.textContent.toLowerCase().includes(q); d.hidden = !ok; if (ok) n++; if (q && ok) d.open = true; });
+  $('#faqNone').hidden = n > 0;
+};
+
+// Login: show / hide password
+$$('[data-eye]').forEach(b => b.onclick = () => { const i = b.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on', i.type === 'text'); });
+
+// Regional lands: select all / delete with confirmation
+(() => {
+  const f = $('#delForm'); if (!f) return;
+  const all = $('#selAll'), one = () => $$('.selOne', f);
+  if (all) all.onchange = () => one().forEach(c => c.checked = all.checked);
+  $$('[data-del]', f).forEach(b => b.onclick = () => {
+    if (b.dataset.del === 'sel' && !one().some(c => c.checked)) return alert(T.del_none);
+    if (!confirm(f.dataset.confirm)) return;
+    $('#delScope').value = b.dataset.del; f.submit();
+  });
 })();

@@ -9,7 +9,7 @@ $byDistrict = [];
 foreach ($rows as $r) $byDistrict[$r['district_en']][] = $r;
 $old = $_SESSION['old'] ?? null; unset($_SESSION['old']);
 
-page_top(t('nav_home'), '', ($user ? '<a class="on" href="division.php?id=' . (int)($_SESSION['ds_id'] ?? 0) . '">' . ico('home', 18) . e(t('nav_mydiv')) . '</a><a href="logout.php">' . ico('logout', 18) . e(t('nav_logout')) . '</a>' : '') . '<a href="track.php">' . ico('pin', 18) . e(t('nav_track')) . '</a><a href="regional/login.php">' . ico('user', 18) . e(t('nav_regional')) . '</a>');
+page_top(t('nav_home'), '', ($user ? '<a class="on" href="division.php?id=' . (int)($_SESSION['ds_id'] ?? 0) . '">' . ico('home', 18) . e(t('nav_mydiv')) . '</a><a href="logout.php">' . ico('logout', 18) . e(t('nav_logout')) . '</a>' : '') . '<a href="help.php">' . ico('help', 18) . e(t('nav_help')) . '</a><a href="regional/login.php">' . ico('user', 18) . e(t('nav_regional')) . '</a>');
 ?>
 <section class="hero">
   <div class="hero-top">
@@ -33,7 +33,7 @@ page_top(t('nav_home'), '', ($user ? '<a class="on" href="division.php?id=' . (i
     <?php foreach ($list as $d): ?>
     <button type="button" class="chip<?= $d['lands'] ? ' has-lands' : '' ?>" data-id="<?= $d['id'] ?>" data-si="<?= e($d['name_si']) ?>" data-en="<?= e($d['name_en']) ?>" data-ta="<?= e($d['name_ta']) ?>" data-name="<?= e(nm($d)) ?>"
       data-district="<?= e($dn) ?>" data-branch="<?= e($d['branch_name']) ?>" data-lands="<?= $d['lands'] ?>" data-obj="<?= $d['objections'] ?>">
-      <?= ico('building', 20) ?><b><?= e(nm($d)) ?></b><small><?= e($d['name_en']) ?></small><i class="tick"><?= ico('check', 12) ?></i></button>
+      <?= ico('building', 20) ?><b><?= e(nm($d)) ?></b><small><?= e($d['name_en']) ?></small><?php if ($d['lands']): ?><em class="cnt"><?= e(t('tile_lands', $d['lands'])) ?></em><?php endif ?><i class="tick"><?= ico('check', 12) ?></i></button>
     <?php endforeach ?>
   </div>
 </section>

@@ -27,9 +27,10 @@ if ($expired) echo '<div class="flash warn">' . e(t('r_readonly', OBJECTION_DAYS
 <div class="card">
   <p><?= badge($c['status'], $expired) ?></p>
   <dl>
+    <?php if ($type === 'objection'): ?><dt><?= e(t('f_name')) ?></dt><dd><?= e($c['objector_name'] ?: '—') ?></dd><?php endif ?>
     <dt><?= e(t('th_nic')) ?></dt><dd><?= e(dec($c['nic_enc'])) ?></dd><dt><?= e(t('v_phone')) ?></dt><dd><?= e(dec($c['phone_enc'])) ?></dd>
     <dt><?= e(t('f_ds')) ?></dt><dd><?= e($c['ds_name']) ?></dd><dt><?= e(t('v_land')) ?></dt><dd><?= e($c['land_name'] ? "{$c['land_name']} · {$c['village_name']} · {$c['address']}" : t('v_general')) ?></dd>
-    <?php if ($c['land_name']): foreach (['f_gn' => 'gn_name', 'f_lng' => 'longitude', 'f_lat' => 'latitude'] as $label => $k): ?><dt><?= e(t($label)) ?></dt><dd><?= e($c[$k] ?: '—') ?></dd><?php endforeach; endif ?>
+    <?php if ($c['land_name']): foreach (['f_file' => 'file_no', 'f_gn' => 'gn_name', 'f_lng' => 'longitude', 'f_lat' => 'latitude'] as $label => $k): ?><dt><?= e(t($label)) ?></dt><dd><?= e($c[$k] ?: '—') ?></dd><?php endforeach; endif ?>
     <dt><?= e(t('v_title')) ?></dt><dd><?= e($type === 'complaint' ? ctype_label($c['title']) : $c['title']) ?></dd><dt><?= e(t('v_desc')) ?></dt><dd><?= nl2br(e($c['description'])) ?></dd>
     <dt><?= e(t('v_submitted')) ?></dt><dd><?= e($c['submitted_at']) ?></dd>
     <?php if ($type === 'objection'): ?><dt><?= e(t('v_closes')) ?></dt><dd><?= e(date('Y-m-d H:i', obj_closes($c['submitted_at']))) ?></dd><?php endif ?>

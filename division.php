@@ -15,26 +15,21 @@ $mine = all('SELECT "o" kind, o.reference_no, o.subject title, o.status, o.submi
     ORDER BY submitted_at DESC', [$user['id'], $cut, $user['id']]);
 $archived = (int)val('SELECT COUNT(*) FROM objections WHERE public_user_id = ? AND submitted_at <= ?', [$user['id'], $cut]);
 $soonest = val('SELECT MIN(submitted_at) FROM objections WHERE public_user_id = ? AND submitted_at > ?', [$user['id'], $cut]);
-$preview = $_SESSION['excel_preview'] ?? null;
-if ($preview && $preview['ds_id'] !== $dsId) $preview = null;
-$clear = $_SESSION['clear_draft'] ?? false; unset($_SESSION['clear_draft']);
-$keep = $_SESSION['keep_sheet'] ?? null; unset($_SESSION['keep_sheet']);
 $left = $soonest ? max(0, obj_closes($soonest) - time()) : 0;
 $fixed = ['district' => $ds['district_en'], 'ds_div' => $ds['name_en'], 'regional_branch' => $ds['branch_name']];
-$required = ['gs_dv', 'land_name'];
+$myObj = array_column(all('SELECT land_record_id FROM objections WHERE public_user_id = ?', [$user['id']]), 'land_record_id', 'land_record_id');
 
-page_top($ds['name_en'], '', '<a href="index.php">' . ico('home', 18) . e(t('nav_home')) . '</a><a href="track.php">' . ico('chart', 18) . e(t('nav_track')) . '</a><a href="logout.php">' . ico('logout', 18) . e(t('nav_logout')) . '</a><span class="usr">' . ico('user', 20) . '</span>', 'pubside');
+page_top($ds['name_en'], '', '<a href="index.php">' . ico('home', 18) . e(t('nav_home')) . '</a><a href="logout.php">' . ico('logout', 18) . e(t('nav_logout')) . '</a><span class="usr">' . ico('user', 20) . '</span>', 'pubside');
 ?>
 <aside class="sidenav">
   <a class="sb-brand" href="index.php"><?= LOGO ?><span>Land<b>Secure</b></span></a>
   <nav>
     <a href="index.php"><?= ico('home', 20) ?><?= e(t('nav_home')) ?></a>
     <a href="#sheet" data-tab="sheet"><?= ico('sheet', 20) ?><?= e(t('tab_sheet')) ?></a>
-    <a href="#excel" data-tab="excel"><?= ico('upload', 20) ?><?= e(t('tab_excel')) ?></a>
     <a href="#complaint" data-tab="complaint"><?= ico('bell', 20) ?><?= e(t('tab_complaint')) ?></a>
     <a href="#mine" data-tab="mine"><?= ico('folder', 20) ?><?= e(t('tab_mine')) ?></a>
     <hr>
-    <a href="track.php"><?= ico('chart', 20) ?><?= e(t('nav_track')) ?></a>
+    <a href="help.php"><?= ico('help', 20) ?><?= e(t('nav_help')) ?></a>
     <a href="logout.php"><?= ico('logout', 20) ?><?= e(t('nav_logout')) ?></a>
   </nav>
 </aside>
@@ -46,52 +41,19 @@ page_top($ds['name_en'], '', '<a href="index.php">' . ico('home', 18) . e(t('nav
   <?php else: ?><div class="days"><?= ico('calendar', 28) ?><div><small><?= e(t('banner_none', OBJECTION_DAYS)) ?></small></div></div><?php endif ?>
 </div>
 <div class="tabs">
-  <button data-tab="sheet"><?= ico('sheet') ?> <?= e(t('tab_sheet')) ?></button><button data-tab="excel"><?= ico('upload') ?> <?= e(t('tab_excel')) ?></button>
+  <button data-tab="sheet"><?= ico('sheet') ?> <?= e(t('tab_sheet')) ?></button>
   <button data-tab="complaint"><?= ico('bell') ?> <?= e(t('tab_complaint')) ?></button><button data-tab="mine"><?= ico('folder') ?> <?= e(t('tab_mine')) ?> (<?= count($mine) ?>)</button>
 </div>
 
 <section class="panel" id="sheet">
-  <p class="info"><?= ico('info', 22) ?> <span><?= e(t('sheet_help')) ?></span><button type="button" class="x" data-dismiss aria-label="close"><?= ico('x', 18) ?></button></p>
-  <form method="post" action="submit.php" id="sheetForm" enctype="multipart/form-data" data-draft="ls-<?= (int)$user['id'] ?>-<?= $dsId ?>" data-clear="<?= $clear ? 1 : 0 ?>">
-    <?= csrf() ?><input type="hidden" name="action" value="sheet"><input type="hidden" name="ds_id" value="<?= $dsId ?>">
-    <div class="row">
-      <button type="button" class="btn" id="addRow"><?= e(t('add_row')) ?></button>
-      <?php if ($lands): ?><select id="pick"><option value=""><?= e(t('pick_ph')) ?></option>
-        <?php foreach ($lands as $l): ?><option data-row="<?= e(json_encode(['gs_dv' => $l['gn_name'], 'village' => $l['village_name'], 'land_name' => $l['land_name'], 'address' => $l['address'], 'longitude' => (string)$l['longitude'], 'latitude' => (string)$l['latitude']], JSON_UNESCAPED_UNICODE)) ?>"><?= e($l['land_name'] . ' – ' . $l['village_name']) ?></option><?php endforeach ?></select><?php endif ?>
-      <span class="muted" id="count"></span>
-      <label class="tsearch"><?= ico('search', 18) ?><input type="search" id="rowSearch" placeholder="<?= e(t('rows_search')) ?>"></label>
-    </div>
-    <datalist id="gnList"><?php foreach ($gns as $g): ?><option value="<?= e($g['gn_name']) ?>"><?php endforeach ?></datalist>
-    <div class="scroll"><table class="sheet"><thead><tr><th>#</th><?php foreach (COLS as $c): ?><th><?= $c . (in_array($c, $required, true) ? ' *' : '') ?></th><?php endforeach ?><th></th></tr></thead>
-      <tbody id="rows" data-keep="<?= e(json_encode($keep['rows'] ?? [], JSON_UNESCAPED_UNICODE)) ?>"></tbody></table></div>
-    <template id="rowTpl"><tr><td class="num"></td><?php foreach (COLS as $c): ?>
-      <?php if (isset($fixed[$c])): ?><td class="fixed"><?= e($fixed[$c]) ?></td>
-      <?php else: ?><td class="in"><input data-col="<?= $c ?>" aria-label="<?= $c ?>" maxlength="<?= $c === 'address' ? 500 : 150 ?>"<?= $c === 'gs_dv' ? ' list="gnList"' : '' ?><?= in_array($c, ['longitude', 'latitude'], true) ? ' inputmode="decimal"' : '' ?>></td><?php endif ?><?php endforeach ?>
-      <td><button type="button" class="del" title="<?= e(t('del_row')) ?>">✕</button></td></tr></template>
-    <label class="gap"><?= e(t('reason_lbl')) ?> <small><?= e(t('reason_sub')) ?></small><textarea name="reason" id="reason" rows="3" maxlength="3000" required><?= e($keep['reason'] ?? '') ?></textarea></label>
-    <label><?= e(t('doc_lbl')) ?><input type="file" name="doc" accept=".pdf,.jpg,.jpeg,.png"></label>
-    <div class="row end"><button class="btn big"><?= ico('send', 20) ?> <?= e(t('btn_check_submit')) ?></button></div>
-  </form>
-</section>
-
-<section class="panel" id="excel">
-  <ol><li><a class="btn ghost" href="template.php?id=<?= $dsId ?>">⬇ <?= e(t('ex_s1')) ?></a></li>
-    <li><?= e(t('ex_s2')) ?></li><li><?= e(t('ex_s3')) ?></li></ol>
-  <form method="post" action="submit.php" enctype="multipart/form-data" class="form">
-    <?= csrf() ?><input type="hidden" name="action" value="excel"><input type="hidden" name="ds_id" value="<?= $dsId ?>">
-    <label><?= e(t('ex_file')) ?><input type="file" name="sheet" accept=".xlsx,.csv" required></label>
-    <label><?= e(t('reason_lbl')) ?><textarea name="reason" rows="3" maxlength="3000" required></textarea></label>
-    <button class="btn"><?= e(t('btn_upload_preview')) ?></button>
-  </form>
-  <?php if ($preview): ?>
-    <h3><?= e(t('preview')) ?> – <?= e($preview['file']) ?></h3>
-    <?php foreach (array_slice($preview['errors'], 0, 30) as $er): ?><div class="flash err"><?= e($er) ?></div><?php endforeach ?>
-    <div class="scroll"><table><tr><th>Row</th><?php foreach (COLS as $c): ?><th><?= $c ?></th><?php endforeach ?></tr>
-    <?php foreach ($preview['rows'] as $r): ?><tr><td><?= $r['_row'] ?></td><?php foreach (COLS as $c): ?><td><?= e($fixed[$c] ?? $r[$c]) ?></td><?php endforeach ?></tr><?php endforeach ?></table></div>
-    <p><b><?= e(t('reason_is')) ?></b> <?= e($preview['reason']) ?></p>
-    <form method="post" action="submit.php" class="row end"><?= csrf() ?><input type="hidden" name="ds_id" value="<?= $dsId ?>">
-      <button class="btn ghost" name="action" value="excel_cancel"><?= e(t('btn_cancel')) ?></button>
-      <?php if ($preview['rows']): ?><button class="btn" name="action" value="excel_confirm"><?= e(t('btn_confirm_rows', count($preview['rows']))) ?></button><?php endif ?></form>
+  <div class="row sheetbar"><span class="muted"><?= count($lands) ?> <?= e(t('th_land')) ?></span>
+    <label class="tsearch"><?= ico('search', 18) ?><input type="search" id="rowSearch" placeholder="<?= e(t('rows_search')) ?>"></label></div>
+  <?php if (!$lands): ?><div class="empty"><?= ico('folder', 44) ?><p><?= e(t('obj_none')) ?></p></div><?php else: ?>
+  <div class="scroll"><table class="sheet ro"><thead><tr><th>#</th><?php foreach (COLS as $c): ?><th><?= $c ?></th><?php endforeach ?><th class="act"><?= e(t('obj_actions')) ?></th></tr></thead>
+    <tbody id="rows"><?php foreach ($lands as $n => $l): $v = ['file_no' => $l['file_no'], 'district' => $fixed['district'], 'ds_div' => $fixed['ds_div'], 'gs_dv' => $l['gn_name'], 'village' => $l['village_name'], 'land_name' => $l['land_name'], 'address' => $l['address'], 'longitude' => $l['longitude'] ?? '', 'latitude' => $l['latitude'] ?? '', 'regional_branch' => $fixed['regional_branch']]; ?>
+      <tr><td class="num"><?= $n + 1 ?></td><?php foreach (COLS as $c): ?><td><?= e((string)$v[$c]) ?></td><?php endforeach ?>
+        <td class="act"><?php if (isset($myObj[$l['id']])): ?><span class="done"><?= ico('check', 16) ?> <?= e(t('obj_done')) ?></span><?php else: ?><button type="button" class="btn sm" data-obj="<?= (int)$l['id'] ?>" data-name="<?= e($l['file_no'] . ' · ' . $l['land_name'] . ' – ' . $l['village_name']) ?>"><?= e(t('obj_btn')) ?></button><?php endif ?></td></tr>
+    <?php endforeach ?></tbody></table></div>
   <?php endif ?>
 </section>
 
@@ -116,5 +78,13 @@ page_top($ds['name_en'], '', '<a href="index.php">' . ico('home', 18) . e(t('nav
 <?php endif ?>
 </section>
 
-<dialog id="confirm"><h3><?= e(t('confirm_title')) ?></h3><ul id="confirmList"></ul><p class="muted"><?= e(t('confirm_note')) ?></p><div class="row end"><button type="button" class="btn ghost" data-close><?= e(t('btn_back')) ?></button><button type="button" class="btn" id="confirmOk"><?= e(t('btn_submit')) ?></button></div></dialog>
+<dialog id="objDlg"><form method="post" action="submit.php" class="form">
+  <?= csrf() ?><input type="hidden" name="action" value="object"><input type="hidden" name="ds_id" value="<?= $dsId ?>"><input type="hidden" name="land_id" id="objLand">
+  <h3><?= e(t('obj_title')) ?></h3><p class="muted" id="objName"></p>
+  <label><?= e(t('f_name')) ?><input name="objector_name" id="objName2" maxlength="150" required autocomplete="name" placeholder="<?= e(t('obj_name_ph')) ?>"></label>
+  <label><?= e(t('obj_reason')) ?><select name="reason" required><option value=""><?= e(t('choose')) ?></option><?php foreach (OBJECTION_REASONS as $i => $r): ?><option value="<?= $i ?>"><?= e(t('obr_' . $i)) ?></option><?php endforeach ?></select></label>
+  <label><?= e(t('obj_rel')) ?><select name="relation" required><option value=""><?= e(t('choose')) ?></option><?php foreach (OBJECTION_RELATIONS as $i => $r): ?><option value="<?= $i ?>"><?= e(t('obl_' . $i)) ?></option><?php endforeach ?></select></label>
+  <p class="muted"><?= e(t('confirm_note')) ?></p>
+  <div class="row end"><button type="button" class="btn ghost" data-close><?= e(t('btn_back')) ?></button><button class="btn"><?= ico('send', 18) ?> <?= e(t('btn_submit')) ?></button></div>
+</form></dialog>
 <?php page_end();

@@ -11,15 +11,18 @@ set_exception_handler(function (Throwable $ex) {
 });
 
 // The columns of the land sheet (col1 / col2 removed; spelling fixed). Old spellings are still accepted when uploading.
-const COLS = ['district', 'ds_div', 'gs_dv', 'village', 'land_name', 'address', 'longitude', 'latitude', 'regional_branch'];
+const COLS = ['file_no', 'district', 'ds_div', 'gs_dv', 'village', 'land_name', 'address', 'longitude', 'latitude', 'regional_branch'];
 const INPUT_COLS = ['gs_dv', 'village', 'land_name', 'address', 'longitude', 'latitude'];
-const COL_ALIASES = ['villege' => 'village', 'longtiude' => 'longitude', 'latutude' => 'latitude', 'gs_div' => 'gs_dv', 'land' => 'land_name'];
+const COL_ALIASES = ['file_number' => 'file_no', 'fileno' => 'file_no', 'file no' => 'file_no', 'file_no.' => 'file_no', 'file' => 'file_no', 'villege' => 'village', 'longtiude' => 'longitude', 'latutude' => 'latitude', 'gs_div' => 'gs_dv', 'land' => 'land_name'];
 
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
 session_start();
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 
+// Objection choices (stored in English; shown in the visitor's language via obr_0.. / obl_0..).
+const OBJECTION_REASONS = ['Private / ancestral land of mine', 'Damage to farmland or cultivation', 'Water source (well, stream, tank) at risk', 'Houses or buildings nearby at risk', 'Land is outside the licensed boundary', 'Environmental / forest damage', 'Landslide or flood risk', 'Other reason'];
+const OBJECTION_RELATIONS = ['Owner of the land', 'Co-owner / family member', 'Cultivator / tenant', 'Owner of neighbouring land', 'Resident of the village', 'Other'];
 const STATUSES = ['Pending', 'Under Review', 'Accepted', 'Rejected'];
 // Stored in the database in Sinhala (as in earlier versions); shown in the visitor's language via ct_0 .. ct_5.
 const COMPLAINT_TYPES = ['පාරිසරික හානි', 'ජල මූලාශ්‍ර හානි', 'අනවසර පතල් කැණීම', 'නිවාස / මාර්ග හානි', 'ආරක්ෂාව පිළිබඳ ගැටලු', 'වෙනත්'];
@@ -70,6 +73,10 @@ function db(): PDO {
         if ($pdo->query("SHOW TABLES LIKE 'districts'")->fetch() && !$pdo->query("SHOW COLUMNS FROM districts LIKE 'name_ta'")->fetch()) {
             $pdo->exec("ALTER TABLE districts ADD name_ta VARCHAR(100) NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE ds_divisions ADD name_ta VARCHAR(150) NOT NULL DEFAULT ''");
+        }
+        if ($pdo->query("SHOW TABLES LIKE 'land_records'")->fetch() && !$pdo->query("SHOW COLUMNS FROM land_records LIKE 'file_no'")->fetch()) {
+            $pdo->exec("ALTER TABLE land_records ADD file_no VARCHAR(50) NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE objections ADD objector_name VARCHAR(150) NOT NULL DEFAULT ''");
         }
     }
     return $pdo;
@@ -175,6 +182,9 @@ function ico(string $n, int $sz = 18): string {
         'check' => '<path d="m5 12 5 5 9-10"/>',
         'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
         'globe' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+        'lock' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        'eye' => '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+        'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
         'chev' => '<path d="m6 9 6 6 6-6"/>',
         'chart' => '<path d="M5 20V10M12 20V4M19 20v-7"/>',
         'x' => '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -184,14 +194,16 @@ function ico(string $n, int $sz = 18): string {
 }
 function page_top(string $title, string $root = '', string $nav = '', string $class = ''): void {
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="' . lang() . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    echo '<!doctype html><html lang="' . lang() . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+        . '<meta name="theme-color" content="#073f3a"><link rel="manifest" href="' . $root . 'manifest.webmanifest"><link rel="apple-touch-icon" href="' . $root . 'assets/icon-192.png"><link rel="icon" href="' . $root . 'assets/icon-192.png">'
         . '<title>' . e($title) . ' · LandSecure</title><link rel="stylesheet" href="' . $root . 'assets/style.css"></head><body class="' . $class . '">'
-        . '<header><a class="brand" href="' . $root . 'index.php">' . LOGO . ' <span>Land<b>Secure</b></span></a><nav>' . $nav . lang_switch() . '</nav></header><main>';
+        . '<header><button class="burger" type="button" aria-label="Menu" aria-expanded="false">' . ico('menu', 24) . '</button>'
+        . '<a class="brand" href="' . $root . 'index.php">' . LOGO . ' <span>Land<b>Secure</b></span></a><div class="mlang">' . lang_switch() . '</div><nav>' . $nav . lang_switch() . '</nav></header><main>';
     foreach (flash() as [$ty, $m]) echo '<div class="flash ' . $ty . '">' . e($m) . '</div>';
 }
 function page_end(string $root = ''): void {
     $js = [];
-    foreach (['rows_filled', 'js_need_row', 'js_row_req'] as $k) $js[$k] = t($k);
+    foreach (['rows_filled', 'js_need_row', 'js_row_req', 'last_visited', 'r_del_none'] as $k) $js[$k === 'r_del_none' ? 'del_none' : $k] = t($k);
     echo '</main><script>window.T=' . json_encode($js, JSON_UNESCAPED_UNICODE) . ';</script><script src="' . $root . 'assets/app.js"></script></body></html>';
 }
 function badge(string $s, bool $expired = false): string {

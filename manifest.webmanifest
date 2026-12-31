@@ -1,0 +1,14 @@
+{
+  "name": "LandSecure",
+  "short_name": "LandSecure",
+  "description": "Gem mining objection and complaint portal",
+  "start_url": "index.php",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#073f3a",
+  "theme_color": "#073f3a",
+  "icons": [
+    {"src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

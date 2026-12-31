@@ -21,13 +21,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 page_top(t('r_login_title'), '../', '<a href="../index.php">' . e(t('nav_public')) . '</a>');
 ?>
-<form method="post" class="form card login">
-  <?= csrf() ?><h2><?= e(t('r_login_title')) ?></h2>
-  <?php if ($error): ?><div class="flash err"><?= e($error) ?></div><?php endif ?>
-  <label><?= e(t('r_user')) ?><input name="username" required autocomplete="username"></label>
-  <label><?= e(t('r_pass')) ?><input type="password" name="password" required autocomplete="current-password"></label>
-  <label><?= e(t('r_branch')) ?><select name="branch_id" required><option value=""><?= e(t('r_branch_sel')) ?></option>
-    <?php foreach (all('SELECT * FROM regional_branches ORDER BY branch_name') as $b): ?><option value="<?= $b['id'] ?>"><?= e($b['branch_name']) ?></option><?php endforeach ?></select></label>
-  <button class="btn"><?= e(t('r_login_btn')) ?></button>
-</form>
+<div class="rl">
+  <aside class="rl-side">
+    <div class="rl-brand"><?= LOGO ?><span>Land<b>Secure</b></span></div>
+    <h1><?= e(t('rl_welcome')) ?></h1>
+    <p><?= e(t('rl_sub')) ?></p>
+    <ul>
+      <li><?= ico('building', 20) ?><span><?= e(t('rl_f1')) ?></span></li>
+      <li><?= ico('bell', 20) ?><span><?= e(t('rl_f2')) ?></span></li>
+      <li><?= ico('sheet', 20) ?><span><?= e(t('rl_f3')) ?></span></li>
+    </ul>
+  </aside>
+  <form method="post" class="rl-form">
+    <?= csrf() ?>
+    <span class="rl-ico"><?= ico('user', 26) ?></span>
+    <h2><?= e(t('r_login_title')) ?></h2>
+    <?php if ($error): ?><div class="flash err"><?= e($error) ?></div><?php endif ?>
+    <label><?= e(t('r_branch')) ?>
+      <span class="fld"><?= ico('pin', 18) ?><select name="branch_id" required><option value=""><?= e(t('r_branch_sel')) ?></option>
+        <?php foreach (all('SELECT * FROM regional_branches ORDER BY branch_name') as $b): ?><option value="<?= $b['id'] ?>"><?= e($b['branch_name']) ?></option><?php endforeach ?></select></span></label>
+    <label><?= e(t('r_user')) ?>
+      <span class="fld"><?= ico('user', 18) ?><input name="username" required autocomplete="username" autofocus></span></label>
+    <label><?= e(t('r_pass')) ?>
+      <span class="fld"><?= ico('lock', 18) ?><input type="password" name="password" required autocomplete="current-password"><button type="button" class="eye" data-eye aria-label="<?= e(t('rl_show')) ?>"><?= ico('eye', 18) ?></button></span></label>
+    <button class="btn big"><?= ico('logout', 18) ?> <?= e(t('r_login_btn')) ?></button>
+    <a class="rl-back" href="../index.php">← <?= e(t('nav_public')) ?></a>
+  </form>
+</div>
 <?php page_end('../');
